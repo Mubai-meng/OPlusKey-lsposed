@@ -238,9 +238,16 @@ internal val Colors.isDarkScheme: Boolean
 internal const val NIGHT_MODE_KEY = "ui_night_mode"
 
 /**
- * 深浅兜底轮询的间隔 —— 300ms，只管「设置项不变」那种定时切换的情况，[SyncToHost] 的推送走另一条。
+ * 深浅兜底轮询的间隔（毫秒）。
+ *
+ *  只负责「设置项不变、但全局配置自己翻了」那一类（定时 / 日落到日出）—— 手动切换由
+ *  [SyncToHost] 的 `ContentObserver` 推送接管，延迟已经被 [NIGHT_RETRY_MS] 压到 0.15s 以内。
+ *
+ *  原先是 300ms：那个精度是照着「推送那一路的随机延迟」定的，而这里要跟的是**分钟级**的定时切换，
+ *  300ms 与 1s 的体感差别为零，代价却是页面存在期间每秒 3.3 次唤醒。取 1s 与
+ *  `NIGHT_RETRY_MS` 的那串补救保持同一量级，同时把常驻唤醒降到 1Hz。
  */
-internal const val NIGHT_POLL_MS = 300L
+internal const val NIGHT_POLL_MS = 1_000L
 
 /**
  * [SyncToHost] 推送醒来之后连查系统配置的等待序列（毫秒，第一项 0 = 立刻查一次）——

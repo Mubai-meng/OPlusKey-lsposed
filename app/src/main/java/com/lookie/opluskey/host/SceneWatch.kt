@@ -7,6 +7,7 @@ import com.lookie.opluskey.core.config.CommandLibrary
 import com.lookie.opluskey.core.config.ConfigStore
 import com.lookie.opluskey.core.log.XLog
 import com.lookie.opluskey.core.model.BranchCondition
+import com.lookie.opluskey.core.model.ConditionKind
 import com.lookie.opluskey.core.model.Config
 import com.lookie.opluskey.core.model.HostApp
 import com.lookie.opluskey.core.model.KeyId
@@ -125,9 +126,42 @@ internal object SceneWatch {
                 sentTag = tag
             }
         }
-        val needed = config.global.enabled && planKeys.isNotEmpty()
+        val needed = config.global.enabled && planKeys.isNotEmpty() && needsTicking(planKeys, config)
         if (needed) ensureTick() else stopTick()
     }
+
+    /**
+     * 这些条件里有没有**只能定时采样**的 —— 有才值得每秒跑一圈。
+     *
+     *  两类要：
+     *   · 前台应用那一族：宿主拿不到它的变更回调，[TICK_MS] 就是它的精度上限；
+     *   · 时间区间：它自己就是「几点到几点」，不采就永远停在上一拍。
+     *
+     *  其余（屏幕 / 充电 / 耳机 / 媒体 / Wi-Fi / 响铃 / 通话 / 网络 / 电量 / 方向 / 蓝牙 /
+     *  飞行 / 手电筒 / 免打扰 / 省电 / 定位）都是**状态**，只会在用户操作、插拔或接地事件时变；
+     *  它们每一拍都被重新读一遍（`isCharging` 还是同步的 sticky 广播 quer），而结果绝大多数
+     *  时候与上一拍一模一样 —— 每秒重复问一遍系统服务，就是白白拉着 CPU 不睡。
+     *
+     *  只有纯状态条件时停表，交还位就靠 [refresh]（配置变化 / 启动）那一刻的那一份；它在多数
+     *  使用中是稳定的，而这份数据本来就只用于「按下之前预判」，不是实时值。
+     */
+    private fun needsTicking(
+        keys: List<KeyId>,
+        config: Config,
+    ): Boolean =
+        keys.any { id ->
+            config.key(id).scenes.any { rule ->
+                rule.enabled && rule.handBack && rule.conditions.any { it.kind != null && it.kind in SAMPLED_KINDS }
+            }
+        }
+
+    /** 只能定时采样的条件种类（见 [needsTicking]）。 */
+    private val SAMPLED_KINDS =
+        setOf(
+            ConditionKind.APP,
+            ConditionKind.APP_NOT,
+            ConditionKind.TIME,
+        )
 
     /** 这一刻该交还的键 —— 一次刷新里同一条件只判一次。 */
     private fun evaluate(

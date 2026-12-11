@@ -876,10 +876,17 @@ internal fun SettingsPage.SyncToHost() {
     }
 
     // 「定时 / 日落到日出」那种设置项不变的切换不会触发上面的监听，所以留着这条轮询
-    // （间隔 [NIGHT_POLL_MS]，读的是系统配置上的一个字段，代价可忽略）。
+    // （间隔 [NIGHT_POLL_MS]，读的是系统配置上的一个字段）。
+    //
     // 注意：它会常驻：露出宿主原版页面只是把 pageView 置 GONE，组合并没有被销毁，而自建的
     // owner 又停在 RESUMED（规则禁推 DESTROYED）—— 别拿「不可见就停」当前提去改它。
-    LaunchedEffect(Unit) {
+    //
+    //  **固定深浅（`fixedDark != null`）时不轮询**：那时候 [effectiveNight] 根本不看系统，
+    // 每一拍都是一次必然返回 false 的空转。用户选「固定深色」正是为了「不管系统怎么切」，
+    // 这里跟着空转只烧电、不产生任何效果。effect 的键取主题，切成「跟随系统」时会重新起。
+    val fixedDark = AppTheme.ofCode(theme).fixedDark
+    LaunchedEffect(fixedDark) {
+        if (fixedDark != null) return@LaunchedEffect
         while (true) {
             kotlinx.coroutines.delay(NIGHT_POLL_MS)
             syncNight("轮询")

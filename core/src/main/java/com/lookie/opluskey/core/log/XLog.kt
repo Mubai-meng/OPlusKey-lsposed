@@ -65,6 +65,16 @@ object XLog {
     private const val LAST_STACK_MAX = 8_000
 
     /**
+     * 同内容合并的时间窗（毫秒）—— 以**最后一次**合并为基准往后滚。
+     *
+     *  1 秒：同一阵连击、同一拍里反复重试都落在里面；而「上一次按压」与下一次之间必然隔着
+     *  别的行（判据链本身就把每一次按压写成了好几行），不会跨按压把两次算成一次。
+     *  时间窗收得再短就失去意义（连击本来就几十毫秒一条），再长则会把“两次不同的动作”
+     *  说成一次。
+     */
+    private const val MERGE_WINDOW_MS = 1_000L
+
+    /**
      * 缓冲本体 —— **`ArrayDeque` + 一把锁**，不用并发队列。
      *
      *  `ConcurrentLinkedDeque.size()` 是 O(n) 遍历，而这里每条日志都要按它裁一次上界：
@@ -95,6 +105,44 @@ object XLog {
     @Volatile
     private var lastStack: String? = null
 
+    /**
+     * 同内容合并的账 —— 上一笔可合并的那一行是什么、已经重复了几次、落在缓冲的哪一格。
+     *
+     *  键是 `优先级 + 正文`：同一句判据行在短时间内反复出现（连击、每拍重试、同一失败反复打）时，
+     *  它会被并成一条，靠末尾的「（同内容共 N 次）」说明次数。
+     *
+     *  ## 为什么在出口合并，而不让调用点自己去重
+     *
+     *  判据行的字面量是接口（AGENTS.md 一、2），调用点一个字都不能改；而去重口径只该有一份 ——
+     *  散到各调用点就是「有的路径合了、有的没合」，用户日志反而更难读。
+     *
+     *  ## 为什么必须在**格式化之前**判
+     *
+     *  这条路径的真正开销不在写盘，而在每次都要 `LocalDateTime.now().format(stamp)` 再走三处
+     *  出口（logcat / 框架日志 / 缓冲）—— 那三次都是跨进程。合并如果做在拼完之后，就只剩
+     *  「缓冲少一行」，CPU 一点没省。所以命中合并时**直接返回**，不格式化、不发任何一处。
+     *
+     *  ## 为什么可以「不落地」中间的重复
+     *
+     *  合并的是**紧挨着的同一句**，而且窗口只有 [MERGE_WINDOW_MS]：同一个按压的连击、同一拍
+     *  的重试落在里面，而「上一次按压」与「下一次按压」之间必然隔着别的行（以及几十毫秒以上），
+     *  不会跨按压并在一起。所以时间线的先后与「这一下发生了什么事」都未变 —— 只是不再用它
+     *  占满整个缓冲（旧行为下 2000 条的环形缓冲会被一句重复彻底冲掉）。
+     */
+    private var mergeKey: String? = null
+
+    /** [mergeKey] 那一笔已重复的总次数（含第一次）。 */
+    private var mergeCount = 0
+
+    /** [mergeKey] 那一笔在缓冲里的下标（`-1` = 还没落过 / 已被裁掉）。 */
+    private var mergeIndex = -1
+
+    /** [mergeKey] 那一笔落缓冲时的**原始**正文（含时间戳前缀）—— 不改写，次数另拼。 */
+    private var mergeBase: String? = null
+
+    /** 最近一次合并（或建立账）的时刻（`uptimeMillis`）—— 超过 [MERGE_WINDOW_MS] 就另起一笔。 */
+    private var mergeLastAt = 0L
+
     /** 被挤掉的条数（见 [dropped]）。 */
     fun droppedLines(): Long = synchronized(buffer) { dropped }
 
@@ -114,6 +162,23 @@ object XLog {
     fun lines(): List<String> = synchronized(buffer) { ArrayList(buffer) }
 
     /**
+     * 单测用：把缓冲与合并账本清回开机状态。
+     *
+     *  `XLog` 是 `object`，同一趟 JVM 里的几个 `@Test` 共用同一份缓冲 —— 不清的话
+     * 「合并了几次」会被上一个用例带过来。只给测试用，生产代码不应调用。
+     */
+    internal fun clearForTest() {
+        synchronized(buffer) {
+            buffer.clear()
+            dropped = 0
+            forgetMerge()
+        }
+    }
+
+    /** 单测用：缓冲上界（核对「合并之后不会被环形裁剪吃掉」那条用例）。 */
+    internal val BUFFER_MAX_FOR_TEST: Int get() = BUFFER_MAX
+
+    /**
      * 日志的实际出口 —— 判据级日志**必须**走 [w]（或直接带 priority 走这里），`d` 在 release 里
      * 会被编译期消除、在 LSPosed 日志页里也整档看不到（AGENTS.md 二、1.2）。
      */
@@ -126,6 +191,9 @@ object XLog {
         //  的 message 恒为 null —— 反射调用失败的根因全在 cause 里，只存 toString 等于把
         //  「为什么失败」丢掉。这里按 cause 链拼类型 + message（不存完整堆栈，避免爆缓冲）。
         val text = "$msg${tr?.let { " | " + causeChain(it) } ?: ""}"
+        //  同内容合并的判据放在**最前面**（见 [mergeKey] 那段注释）：命中就不拼时间戳、不走出口。
+        //  带 `Throwable` 的一律不合并 —— 那是异常现场，每条都有自己的栈，挤掉一条就是抹一处出事点。
+        if (tr == null && tryMerge(priority, text)) return
         // 三处出口（缓冲 / logcat / 框架日志）都是尽力而为、失败即丢，绝不影响调用方。
         // 用 runCatching 是明确的丢弃语义，不是 AGENTS.md 五之二 2 禁的「以保护代 catch」。
         runCatching {
@@ -133,12 +201,32 @@ object XLog {
             //  并发下会偏低 / 偏高，环形缓冲于是少留几条、或多涨出去不受 [BUFFER_MAX] 约束
             //  （高频 `d` 路径尤其明显）。所以这里在**同一把锁**里加与裁 —— 计数与裁剪是一件事。
             synchronized(buffer) {
-                buffer.addLast("${level(priority)} ${java.time.LocalDateTime.now().format(stamp)} $text")
+                val line = "${level(priority)} ${java.time.LocalDateTime.now().format(stamp)} $text"
+                buffer.addLast(line)
+                //  新一笔的账建在这里：它记的是「缓冲里现在这一条」，合并时只改它末尾的次数。
+                if (tr == null) {
+                    mergeKey = "${priority}\u0000$text"
+                    mergeCount = 1
+                    mergeBase = line
+                    mergeIndex = buffer.lastIndex
+                    mergeLastAt = nowMs()
+                } else {
+                    forgetMerge()
+                }
                 while (buffer.size > BUFFER_MAX) {
                     buffer.removeFirst()
                     //  裁掉的那一条要计数（见 [dropped]）：没有这个数，导出时看不出开头缺了一截
                     dropped += 1
+                    //  被裁掉的那一条可能正是账本指向的那一格 ⇒ 整体前移一位；移出表外就作废
+                    if (mergeCount > 0) {
+                        mergeIndex -= 1
+                        if (mergeIndex < 0) forgetMerge()
+                    }
                 }
+                //  刚建账那一条自己就被裁掉 ⇒ 账本没地方可改，直接作废（下一次同内容重开一条）。
+                //  不可能发生（先 addLast 再裁，裁完至少还剩这一条），但留着这一行是为了「账本指针
+                //  失效时必须自愈」这条不变式：缓冲空了还带着账本，后面的改写会找不到位置。
+                if (mergeCount > 0 && buffer.isEmpty()) forgetMerge()
             }
             //  完整堆栈另存一格（见 [lastStack]）。取栈有成本，但这条路径只在真出异常时走一次，
             //  而缓冲里那一行只有「类型 + message」—— 没有这一份，栈就彻底没了。
@@ -154,6 +242,55 @@ object XLog {
                 if (tr == null) m.log(priority, TAG, msg) else m.log(priority, TAG, msg, tr)
             }
         }
+    }
+
+    /**
+     * 命中同内容合并则把次数写到那一条末尾并返回 `true`；没命中返回 `false`（由 [write] 新增一行）。
+     *
+     *  全部在一把锁里做完：读账本、改缓冲里那一格。窗口过了或键不同就**不合并** ——
+     *  这条路径宁可多留一行，也不能把跨了一件事的两条重复拽成一条。
+     *
+     *  改写靠 [mergeIndex] 直取，**不用 `lastIndexOf`**：那条是 O(n) 全表扫描，而它就在高频
+     *  路径上 —— 同一句刷 1000 遍就是 1000×n 的比对，正好是这次要省掉的那种开销。
+     */
+    private fun tryMerge(
+        priority: Int,
+        text: String,
+    ): Boolean =
+        synchronized(buffer) {
+            val key = "${priority}\u0000$text"
+            if (key != mergeKey || mergeCount <= 0) return@synchronized false
+            val now = nowMs()
+            if (now - mergeLastAt > MERGE_WINDOW_MS) return@synchronized false
+            val at = mergeIndex
+            val base = mergeBase
+            if (at < 0 || base == null || at >= buffer.size) {
+                forgetMerge()
+                return@synchronized false
+            }
+            mergeCount += 1
+            mergeLastAt = now
+            //  时间戳保留**第一次**那一条的：它回答的是「这件事从什么时候开始」，
+            //  改成最后一次会把一串早就开始的重复说成刚发生。
+            buffer[at] = "$base（同内容共 $mergeCount 次）"
+            true
+        }
+
+    /**
+     * 现在的毫秒数 —— 生产走 [android.os.SystemClock.uptimeMillis]，单测可覆盖。
+     *
+     *  单测跑在 JDK 上，`SystemClock` 是空壳、恒返 0，时间窗那一支就永远走不到
+     *  「窗口过期」那个分支 —— 那正是最该钉住的边界（跨了两次按压却合在一起）。
+     */
+    internal var nowMs: () -> Long = { android.os.SystemClock.uptimeMillis() }
+
+    /** 作废「上一条可合并」那笔账。 */
+    private fun forgetMerge() {
+        mergeKey = null
+        mergeCount = 0
+        mergeIndex = -1
+        mergeBase = null
+        mergeLastAt = 0L
     }
 
     /**
