@@ -1,5 +1,6 @@
 package com.lookie.opluskey.bridge
 
+import android.os.Handler
 import com.lookie.opluskey.core.log.XLog
 import com.lookie.opluskey.core.reflect.Reflect
 import com.lookie.opluskey.core.rom.DeviceSupport
@@ -57,7 +58,12 @@ internal object Framework {
      *   它是**混淆名**：同一 ROM 内稳定、跨 ROM 不可预期。所以按候选写、运行时逐个试（与
      *   [strategyCandidates] 同一套口径），命中的那一个由 `findHostHandlerClass` 打进日志 ——
      *   拿单值去猜，换一版 ROM 就只剩一句「没找到 Handler 类」，而那是「服务类没找到」还是
-     *   「后缀变了」在日志上看不出来（五、2）
+     *   「后缀变了」在日志上看不出来（五、2）。
+     *
+     *   ColorOS 17.0.2 起这一档**整个落空**：宿主不再把 Handler 写成服务内部类，而是搬进了独立
+     *   的混淆类，并且那一个类由好几个服务共用（模板类）。所以 [findHostHandlerClass] 还有第二
+     *   层判据 —— 从服务自己的字段上找「声明类型 extends Handler」的那一个。这一层不依赖混淆名，
+     *   后缀再换也照样命中；这里那串后缀只覆盖老形态。
      * @param hostHandleMessage 那个内部 Handler 上手势消息的落点方法名
      * @param hostSceneDispatchWhat 该 Handler 上「系统场景派发」那条消息的 `what`（真机实测 = 1）。
      *   收它的时候宿主要按系统当前场景去开页面 / 起服务，模块接管侧键后必须把它吞掉
@@ -232,6 +238,7 @@ internal object Framework {
         loader: ClassLoader,
         serviceClass: String,
     ): Class<*>? {
+        //  第一层：老形态 —— Handler 是服务的内部类（`XxxService$后缀`，后缀是混淆名）。
         for (suffix in hooks.hostHandlerSuffixes) {
             val cls = Reflect.findClass(loader, "$serviceClass\$$suffix")
             if (cls != null) {
@@ -239,11 +246,57 @@ internal object Framework {
                 return cls
             }
         }
+        //  第二层：新形态（ColorOS 17.0.2 起）—— Handler 被搬进独立的混淆类，但它仍然是**服务
+        //  自己的一个字段**，所以按「声明类型 extends Handler」从服务类上找回来。
+        val svc = Reflect.findClass(loader, serviceClass)
+        if (svc == null) {
+            XLog.w("没找到宿主服务 $serviceClass —— Handler 的两层判据都无从下手")
+            return null
+        }
+        val byField = handlerFieldTypeOf(svc)
+        if (byField != null) {
+            XLog.w("宿主 Handler 命中（服务字段声明类型）：${byField.name} ← $serviceClass")
+            return byField
+        }
         XLog.w(
-            "没找到 $serviceClass 的内部 Handler 类 —— 试过的后缀：" +
+            "没找到 $serviceClass 的 Handler 类 —— 试过的后缀：" +
                 hooks.hostHandlerSuffixes.joinToString(", ") { "\$$it" } +
-                "（ROM 改版会换掉这个混淆名）",
+                "；服务字段里也没有 extends Handler 的成员（ROM 改版会同时换掉这两样）",
         )
+        return null
+    }
+
+    /**
+     * 从服务类的字段上找那个 Handler 类型（[findHostHandlerClass] 的第二层）。
+     *
+     *  宿主把 Handler 抽成模板类之后，服务仍持有它（`ActionButtonKeyService` 那个字段的声明类型
+     *  就是 `b5.d`）—— 读声明的**类型**即可，不必知道那个类型叫什么名字。
+     *
+     *  字段名是混淆名、跨版本会变，所以这里按**类型**挑而不是按名字：服务上一个声明的（非静态）
+     *  成员，其类型是 `Handler` 的子类即是。静态字段排除掉 —— 模板类另外几个目标用的是静态单例
+     *  形态（`a:I` 那类目标 id 计数），拿错会把别的服务的 Handler 挂上来。
+     *
+     * @return 命中的类型；没有这样的字段返回 null（调用方只记日志，不硬猜）
+     */
+    private fun handlerFieldTypeOf(service: Class<*>): Class<*>? {
+        val fields =
+            try {
+                service.declaredFields
+            } catch (e: Throwable) {
+                //  这一趟读不出来 ≠ 「没有这样的字段」（与 `Reflect` 的 ABORT 同一口径）
+                XLog.w("读不出 ${service.name} 的字段表 ⇒ 按字段找不到 Handler", e)
+                return null
+            }
+        for (f in fields) {
+            if (java.lang.reflect.Modifier
+                    .isStatic(f.modifiers)
+            ) {
+                continue
+            }
+            val t = f.type
+            if (!Handler::class.java.isAssignableFrom(t) || t == Handler::class.java) continue
+            return t
+        }
         return null
     }
 

@@ -210,6 +210,9 @@ com.oplus.gesture.server.ActionButtonKeyService                 ← 其余场景
 
 两个服务都在**宿主主进程**（清单里没有 `android:process`）⇒ 手势劫持要装在 `com.oplus.gesture` 主进程，不是 `.ui`。
 
+> **这条只对 ColorOS 17.0.0 / 17.0.1 成立**：17.0.2 起 Handler 已不是服务内部类，而且
+> `ActionButtonKeyService.onBind` 直接返回 null（见 §四十一）。`$a` 那个后缀在 17.0.2 上不存在。
+
 ```
 I OplusKey: 宿主服务 onCreate：StartAppService
 I OplusKey: 宿主服务 onBind：StartAppService | intent=action=null
@@ -546,3 +549,77 @@ ActionButtonKeyService.e()V
 **不要**把这条当成「`what=1` 是框架的场景派发」：框架那份 `oplus-services.jar` 里**没有**
 `Messenger->send` 的调用点，`what=1` 只有本服务的 `onStartCommand`（以及 `what=2 → c(0)`）会产生。
 `host/PressTrace` 那套「认领了才吞」照旧留着 —— 它管的是另一件事（停用的键那次原生派发该不该放行）。
+
+## 四十一、ColorOS 17.0.2 把宿主 Handler 从内部类搬进了独立的混淆模板类（反编译机型 APK，2026-12-11）
+
+用户日志（PLK110 / ColorOS 17.0.2 / 手势体感 8.6.0，`2026-12-11T19:57` 那份）里宿主侧两条判据行同时落空：
+
+```
+W/OplusKey: 没找到 com.oplus.gesture.actionbuttonkey.quicklaunch.StartAppService 的内部 Handler 类
+            —— 试过的后缀：$a（ROM 改版会换掉这个混淆名）
+W/OplusKey: 没找到 com.oplus.gesture.server.ActionButtonKeyService 的内部 Handler 类
+            —— 试过的后缀：$a（ROM 改版会换掉这个混淆名）
+W/OplusKey: 侧键手势劫持 Hook 安装完成：1 个接管点（宿主主进程）
+```
+
+那一行「1 个接管点」是 `hookKeyServiceStart` 掐 `onStartCommand` 换来的，两个手势落点一个都没挂上 ——
+表现为「侧键判出来了、模块动作不执行」。
+
+### 41.1 新形态：服务上只剩一个 Handler 类型的字段
+
+```
+com.oplus.gesture.server.ActionButtonKeyService
+    a:Lb5/d;                                ← 非静态字段，声明类型就是那个 Handler
+    onBind(Intent) → null                   ← 17.0.2 上这条通道已经空
+    onStartCommand(Intent,int,int) → 见 §40
+com.oplus.gesture.actionbuttonkey.quicklaunch.StartAppService
+    b:Lcom/oplus/gesture/aon/e;             ← 同样的形状
+    onBind(Intent) → Messenger.getBinder()
+```
+
+两个 Handler 类都**不再是服务的内部类**（`XxxService$a` 整个消失，`dex_list_classes` 按服务包前缀
+列出来一个 `$` 类都没有），而是搬到了各自的混淆包：
+
+| 服务的字段 | Handler 类 | 形状 |
+| --- | --- | --- |
+| `b5/d` | `b5.d extends Handler` | **模板类**：构造器里把 `this.a`（int 目标 id）置成 7，`this.b`（`Object`）置成服务实例 |
+| `com.oplus.gesture.aon.e` | `com.oplus.gesture.aon.e extends Handler` | **模板类**：构造器把 `a` 置成 3，`b` 置成 `WeakReference<StartAppService>` |
+
+「模板类」不是形容：`aon.e` 的构造器重载里能数出 `ScreenOffGestureService` / `AONGestureLearnService` /
+`FlashLightService` / `StartAppService` / `Dialog` / `AONFloatingWindowControl` 等好几档目标，
+`handleMessage` 的第一行就是 `switch (this.a)` 按目标 id 分派。`b5.d` 同理（`ActionButtonKeyService`、
+`keyguard`、`PreferenceFragment`、`Prompt` 等）。
+
+### 41.2 因此「按后缀找 Handler」这一档必须有一层不依赖混淆名的判据
+
+`Framework.findHostHandlerClass` 现在的两层：
+
+1. 老形态：`$serviceClass\$后缀`，后缀仍按候选试（`HOST_HANDLER_SUFFIXES`）；
+2. 新形态：从服务类上找**声明类型 extends Handler 的非静态字段**，取它的字段类型。字段名是混淆名、
+   跨版本会变，但「服务持有一个 Handler」这件事是结构性的 —— 这一层换哪版 ROM 都成立。
+
+### 41.3 模板类共用 ⇒ 必须判实例归属
+
+第二层拿到的是模板类，**同一个类会给好几个目标建实例**。不认实例就会把别的服务的消息按本服务的
+`what` 语义处理 —— 那一边的 `what` 撞上 `HOST_SCENE_DISPATCH_WHAT`（1）就被无辜吞掉。
+
+`SideKeyGestureHooks.belongsTo` 的判据：Handler 实例上某个**非静态、非基本类型**字段的取值
+（本身或 `Reference.get()` 出来的）是目标服务的实例。两侧形态都覆盖（`b5.d.b` 是直接持有，
+`aon.e.b` 是 `WeakReference`）。
+
+一处必须绕开的坑：模板类上有 `a:I` 这种目标 id 计数，`Field.get` 出来是 `Integer` 而不是 null ——
+把它算成「反向引用」会让每个真实例都判成「不属于」，那一支整个失效。所以基本类型字段直接跳过。
+
+### 41.4 17.0.2 上 `ActionButtonKeyService.onBind` 返回 null（尚未适配）
+
+```
+public final IBinder onBind(Intent) { return null; }
+```
+
+⇒ 「其余场景」那条 bind + `Messenger` 通道在 17.0.2 上**已经不通**（§9.3 的结论只对 17.0.0 / 17.0.1 成立）。
+`StartAppService.onBind` 仍在返回 `Messenger.getBinder()`。
+
+这意味着即使 41.1–41.3 让 Hook 重新挂上，`ActionButtonKeyService` 这一路也不会再有消息进来 ——
+「其余场景」的侧键动作在 17.0.2 上的真实落点还没查清（`onStartCommand` 现在只剩「给 `b5.d` 发
+`what=1` 去开设置页」这一件事，`stopService` 发 `what=2`）。要收口这一路，得先看清 17.0.2 上
+框架（`oplus-services`）把遍历场景派发给了谁。

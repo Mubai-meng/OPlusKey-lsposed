@@ -159,6 +159,55 @@ internal object SideKeyGestureHooks {
     }
 
     /**
+     * 一个 Handler 实例是不是 [serviceCls] 自己的那个 —— 模板类共用时靠它分流。
+     *
+     *  判据：Handler 实例上的某个**非静态**字段，取值（本身或它包着的引用）是 `serviceCls` 的
+     *  实例。两种形态都认：直接持有（`ActionButtonKeyService` 那份是 `Object` 字段装着服务），
+     *  以及 `WeakReference` 包一层（`StartAppService` 那份是弱引用）。
+     *
+     *  字段名是混淆名，所以不按名字找、按「取值是不是目标类型」找。找不到就直接返回 true：
+     *  老形态的内部类 Handler 本来只会被目标服务创建，没这一层也不会误伤；而新形态找不到
+     *  归属字段时放行会让这一支彻底失效 —— 两侧取值的理由不对等，所以偏向放行。
+     *
+     *  基本类型字段跳过（模板类上有 `a:I` 那种目标 id 计数，读出来是 `Integer`）—— 把它算成
+     *  「反向引用」会让每个真实例都判成「不属于」，那一支就整个失效。
+     */
+    private fun belongsTo(
+        handler: Any?,
+        serviceCls: Class<*>,
+    ): Boolean {
+        if (handler == null) return true
+        val fields =
+            try {
+                handler.javaClass.declaredFields
+            } catch (e: Throwable) {
+                return true
+            }
+        var sawBackRef = false
+        for (f in fields) {
+            if (java.lang.reflect.Modifier
+                    .isStatic(f.modifiers)
+            ) {
+                continue
+            }
+            if (f.type.isPrimitive) continue
+            val v =
+                try {
+                    f.isAccessible = true
+                    f.get(handler)
+                } catch (e: Throwable) {
+                    continue
+                }
+            val target = if (v is java.lang.ref.Reference<*>) v.get() else v
+            if (target == null) continue
+            sawBackRef = true
+            if (serviceCls.isInstance(target)) return true
+        }
+        //  一个反向引用都没读到 ⇒ 这不是模板类的实例（或字段没读出来），不拦
+        return !sawBackRef
+    }
+
+    /**
      * 给一个宿主服务装 Hook：内部 `$a extends Handler` 的 `handleMessage(Message)`
      * —— 手势消息真正的落点。
      *
@@ -190,6 +239,14 @@ internal object SideKeyGestureHooks {
                 return 0
             }
         return if (module.hookGuarded(m) { chain ->
+                //  ColorOS 17.0.2 起 Handler 被抽成了**多服务共用**的模板类：同一个类会给好几个
+                //  服务建实例（类里那个 `a:I` 是目标 id 开关）。不认实例就会把别的服务的消息当
+                //  成侧键派发 —— 那一边的 `what` 撞上 [SCENE_DISPATCH_WHAT] 就被无辜吞掉。
+                //  所以先问「这个 Handler 是不是这个服务自己的」，不是就原样放行。
+                if (!belongsTo(chain.thisObject, cls)) {
+                    XLog.d { "侧键 Hook 跳过：$handlerSimple 的实例不属于 ${cls.name}（模板类共用）" }
+                    return@hookGuarded chain.proceed()
+                }
                 val msg = chain.args.getOrNull(0) as? Message
                 val what = msg?.what ?: -1
                 // 这条是每次 Message 都打的（含每条按键消息），只能 XLog.d ——
