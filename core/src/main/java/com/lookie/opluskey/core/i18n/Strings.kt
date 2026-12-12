@@ -152,6 +152,15 @@ object Strings {
     const val BINDING_COMBO_ONLY_BLOCKED = "binding.combo_only_blocked"
 
     /**
+     * 按键列表行尾那半句 —— 「还没绑动作」（与「已停用」「只参与非首键的按住组合」同占一格）。
+     *
+     *  说的是「这颗键接管中，但一档动作都没绑」：按键会被模块吞掉、而不会做任何事。
+     *  没有这一行时它是**静默**的（配置里看不出、按下去也没反应），与「模块坏了」分不开。
+     *  短句，与另两档同宽。
+     */
+    const val KEY_STATE_NO_ACTION = "key.state_no_action"
+
+    /**
      * 按键列表行尾那半句 —— 「只参与非首键的按住组合」（与「已停用」占同一格，三态互斥）。
      *
      *  比 [BINDING_COMBO_ONLY] 短：那一行是整句标题（`只参与非首键的按住组合`），而这一格与「已停用」

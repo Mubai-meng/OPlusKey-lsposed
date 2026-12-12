@@ -570,3 +570,23 @@ ColorOS 的启动管理把 `startService` / `bindService` 那一档对所有调�
 - **没验到的**：内置命令那几条落点（闪记 / 灵感语音 / 录音 / 录屏 / 屏幕翻译 / 相机 / 计算器）
   在 17.0.1 上没有逐条实测，按 17.0.0 那一档登记；猜错的代价由执行侧兜（起不来就 toast），
   与其它未适配 ROM 同一条口径。
+
+## 四十四、ColorOS 17.0.2：接管点与 17.0.1 同形、宿主 Handler 已改成共用模板类（用户日志，2026-12-11，PLK110 / Android 17）
+
+用户日志（模块 1.7.0 / LSPosed 2.2.2）在 17.0.2 上重新量了一遍，结论是**接管点那一层与 17.0.1
+逐条同形**，两张档位表各加一档、候选原样复用：
+
+- **接管点全部命中同一批类 / 方法**：`StrategyActionButtonKeyLaunchApp#actionInterceptKeyBeforeQueueing`
+  （5 参、返回 int）、`KeyGestureController#handleKeyGesture`（9 参与 2 参两个重载）、
+  `OplusKeyEventUtil` 与它的 `OnKeyEventObserver#onKeyEvent`、AMS 的 `broadcastIntentWithFeature`
+  —— 与 17.0.1 逐条对应，`组合键 Hook 安装完成：2/2`、`侧键 Hook 安装完成：装上 1 个`。
+- **ROM 系列串取自 `ro.build.display.id`**：`PLK110_17.0.2.301(CN01)` → `17.0.2`
+  （`ro.build.version.oplusrom` 仍是 `V17.0.0`，**不能拿它当判据**，见 `SystemVersion.rom` 的口径）。
+- **宿主两个 Handler 已改成共用模板类**：`$a` 那个后缀猜法在 17.0.2 上落空（17.0.1 时是命中的），
+  现在按「服务上声明类型为 Handler 子类的非静态字段」定位 —— `com.oplus.gesture.aon.e ←
+  StartAppService`、`b5.d ← ActionButtonKeyService`，`侧键手势劫持 Hook 安装完成：3 个接管点`。
+  形态与归属判定的细节见 `docs/device/side-key.md` 四十一。
+- **`ActionButtonKeyService.onBind` 在 17.0.2 上返回 null**：`startService` 仍能把进程拉起来
+  （`已启动宿主的 …ActionButtonKeyService`），但 bind 那条路取不到 binder。尚未收口，见 side-key.md 四十一。
+- **没验到的**：内置命令那几条落点（闪记 / 灵感语音 / 录音 / 录屏 / 屏幕翻译 / 相机 / 计算器）
+  在 17.0.2 上没有逐条实测，按 17.0.1 那一档登记；猜错的代价由执行侧兜（起不来就 toast）。

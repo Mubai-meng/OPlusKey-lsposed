@@ -12,6 +12,7 @@ import com.lookie.opluskey.core.i18n.Strings
 import com.lookie.opluskey.core.log.XLog
 import com.lookie.opluskey.core.model.Config
 import com.lookie.opluskey.core.model.KeyId
+import com.lookie.opluskey.core.model.gesturePlan
 import com.lookie.opluskey.core.present.keyName
 import com.lookie.opluskey.ui.Screen
 import com.lookie.opluskey.ui.SettingsPage
@@ -67,14 +68,16 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 internal fun SettingsPage.KeysListCard(pageEnabled: Boolean) {
     val editing = KeysEditState.editing
     val picked = KeysEditState.pickedKeys
-    //  这一行副标题那半句话（停用 / 只参与非首键的按住组合 / 什么都不写）—— 判据在 `keyStateLabel` 里，
-    //  与自定义键那几行共用；两处各判一次的话，加第三种状态时必漏一处。
+    //  这一行副标题那半句话（停用 / 只参与非首键的按住组合 / 还没绑动作 / 什么都不写）——
+    //  判据在 `keyStateLabel` 里，与自定义键那几行共用；两处各判一次的话，加第三种状态时必漏一处。
+    //  「还没绑动作」的口径是**判定计划里一档都没绑**（`gesturePlan().slots` 已把「档位开关开着
+    //  且动作不是无操作」算完）：那时按键会被吞掉却什么都不做，不报出来就是静默故障。
+    val sideKey = configState.config.value.key(KeyId.PLUS)
     val sideKeyState =
         keyStateLabel(
             keyEnabled(KeyId.PLUS),
-            configState.config.value
-                .key(KeyId.PLUS)
-                .comboOnly,
+            sideKey.comboOnly,
+            noAction = sideKey.gesturePlan().slots.isEmpty(),
         )
 
     CardList(
@@ -146,7 +149,7 @@ internal fun SettingsPage.CustomKeysCard(
                     add(
                         customKeyRow(
                             key = key,
-                            state = keyStateLabel(k.enabled, k.comboOnly),
+                            state = keyStateLabel(k.enabled, k.comboOnly, noAction = k.gesturePlan().slots.isEmpty()),
                             rowIcon = keyIcon(PageIcons.menuKeyNumber(i), k.enabled),
                             pageEnabled = pageEnabled,
                         ),

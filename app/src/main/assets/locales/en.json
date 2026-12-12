@@ -287,6 +287,7 @@
   "binding.no_then_long_gesture": "Multi-click then hold gesture is not enabled",
   "binding.combo_only": "Hold-combo member only (never the first key)",
   "binding.combo_only_blocked": "Key %s can only be a later key in a hold combo",
+  "key.state_no_action": "No action bound yet",
   "binding.long_press_delay_title": "Long press delay",
   "binding.long_press_delay_multi_title": "Multi-click then hold delay",
   "binding.long_press_release_title": "Extra action on release",

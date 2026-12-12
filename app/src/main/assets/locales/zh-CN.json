@@ -287,6 +287,7 @@
   "binding.no_then_long_gesture": "未开启连击后长按手势",
   "binding.combo_only": "只参与非首键的按住组合",
   "binding.combo_only_blocked": "按键 %s 只能作按住组合的后续成员",
+  "key.state_no_action": "还没绑动作",
   "binding.long_press_delay_title": "长按延迟",
   "binding.long_press_delay_multi_title": "连击后长按延迟",
   "binding.long_press_release_title": "松手执行额外动作",

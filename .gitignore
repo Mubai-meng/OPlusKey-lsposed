@@ -13,6 +13,10 @@ captures/
 # 正式签名的口令文件（本地生成，不入库）
 keystore.properties
 .temp/
+# AI 工具的附件缓存与本地配置（日志包、会话产物）。
+# 例外：`.aicode/keystore/` 里的 release.jks 由 `keystore.properties` 指向，
+# 那份密钥要跨容器保留；它的口令在 `keystore.properties` 里，两者都不入库。
+.aicode/
 .workbuddy/
 .workbuddy-ai/
 .kotlin/
