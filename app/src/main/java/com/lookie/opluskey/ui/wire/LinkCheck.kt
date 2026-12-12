@@ -956,6 +956,6 @@ internal fun SettingsPage.publishConfig(config: Config): Boolean {
     ) {
         return false
     }
-    XLog.w("配置广播已发出（总闸=${config.global.enabled} 侧键=${config.key(KeyId.PLUS).enabled}）")
+    XLog.i("配置广播已发出（总闸=${config.global.enabled} 侧键=${config.key(KeyId.PLUS).enabled}）")
     return true
 }

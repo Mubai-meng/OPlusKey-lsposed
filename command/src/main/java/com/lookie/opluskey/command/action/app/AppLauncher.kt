@@ -515,7 +515,7 @@ internal class AppLauncher(
         onFailure: (CommandFailure) -> Unit,
     ) {
         if (RecorderStateBridge.stop(ctx, target.owner, aidl, tag)) {
-            XLog.w("$tag → AIDL stopRecord 已发出")
+            XLog.i("$tag → AIDL stopRecord 已发出")
         } else {
             XLog.w("$tag 的 AIDL stopRecord 没发出去（断在哪一环见上面那行），报一次失败")
             onFailure(CommandFailure.UNKNOWN)

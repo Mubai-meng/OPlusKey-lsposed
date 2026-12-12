@@ -265,7 +265,7 @@ class FlashlightController(
             // 标记必须写在成功之后：写在 try 之前的话，一次失败就永不重试，
             // torchOn 与真实状态会长期相反。
             torchCallbackRegistered = true
-            XLog.w("已注册 torch 回调（手电筒状态由系统上报）")
+            XLog.i("已注册 torch 回调（手电筒状态由系统上报）")
         } catch (e: Throwable) {
             XLog.w("注册 torch 回调失败（状态可能不准，仍会尝试切换）", e)
         }

@@ -360,7 +360,7 @@ object ConfigProfiles {
             //  留着它，新当前槽哪天坏一次，`ConfigStore.recoverFromBackup` 会把**别人的配置**
             //  恢复成当前配置 —— 用户看到的是「切了个配置，回来绑定全变了」。切成功即丢掉。
             dropModuleFileBackup(ConfigStore.files().file(CURRENT_SLOT))
-            XLog.w("配置切换：已切到 ${target.profileName.ifBlank { "默认" }}（槽 $slot）")
+            XLog.i("配置切换：已切到 ${target.profileName.ifBlank { "默认" }}（槽 $slot）")
             return target
         }
         if (commandsSwapped && !ProfileCommands.swap(slot)) {

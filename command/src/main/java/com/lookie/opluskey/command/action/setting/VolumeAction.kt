@@ -182,7 +182,7 @@ internal object VolumeAction {
             //  （一颗键的粒度是量程的 1/16）。发出去之后靠读回认结果 ——
             //  注入侧没装 / 是老版本不认识这条广播时，读回自然不变，往下走兜底那几档。
             if (call.setVolume(stream, target) && await(target)) {
-                XLog.w("$label：注入侧已把音量设到 $target")
+                XLog.i("$label：注入侧已把音量设到 $target")
                 return null
             }
 

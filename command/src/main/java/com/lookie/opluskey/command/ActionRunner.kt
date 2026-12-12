@@ -838,7 +838,7 @@ class ActionRunner(
             }.onFailure { XLog.w("注入请求没发出去：keyevent:$keyCode | ${it.javaClass.simpleName}", it) }
                 .isSuccess
         //  只说明「请求发出去了」：注入侧未装 / 未认领时不会真的截图，宿主侧看不到结果。
-        if (sent) XLog.w("截图：注入请求已发出（是否真的截图由注入侧决定）")
+        if (sent) XLog.i("截图：注入请求已发出（是否真的截图由注入侧决定）")
     }
 
     /**
@@ -879,7 +879,7 @@ class ActionRunner(
                 )
             }.onFailure { XLog.w("区域截屏请求没发出去：${it.javaClass.simpleName}", it) }
                 .isSuccess
-        if (sent) XLog.w("区域截屏：请求已发出（是否真的打开区域选择由注入侧决定）")
+        if (sent) XLog.i("区域截屏：请求已发出（是否真的打开区域选择由注入侧决定）")
     }
 
     /** AOSP 标准免打扰切换（使用 NotificationManager 标准接口）。 */
@@ -962,10 +962,10 @@ internal fun togglePower(
         val cls = android.os.PowerManager::class.java
         if (pm.isInteractive) {
             cls.getMethod("goToSleep", Long::class.javaPrimitiveType).invoke(pm, now)
-            XLog.w("电源键：已请求灭屏（goToSleep）")
+            XLog.i("电源键：已请求灭屏（goToSleep）")
         } else {
             requestWake(pm, POWER_WAKE_REASON)
-            XLog.w("电源键：已请求亮屏（wakeUp）")
+            XLog.i("电源键：已请求亮屏（wakeUp）")
         }
     } catch (e: Throwable) {
         // 与其它动作同一条纪律：执行环境出错只记日志，不许抛出去

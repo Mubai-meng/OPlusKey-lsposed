@@ -230,7 +230,7 @@ internal fun SettingsPage.openUrl(url: String) {
                 intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }
-        XLog.w("已请求打开地址：$url（${if (host != null) "同任务" else "新任务"}）")
+        XLog.i("已请求打开地址：$url（${if (host != null) "同任务" else "新任务"}）")
     } catch (e: Throwable) {
         XLog.w("打开地址失败（本机可能没有浏览器）：$url", e)
     }

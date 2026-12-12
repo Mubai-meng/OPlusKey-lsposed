@@ -60,7 +60,7 @@ internal object HostChrome {
             activity.setTheme(id)
             // 宿主主题里 windowNoTitle=true，换主题后补一次，免得冒出 ActionBar
             activity.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
-            XLog.w("系统是浅色模式，宿主主题已切到 $THEME_LIGHT")
+            XLog.i("系统是浅色模式，宿主主题已切到 $THEME_LIGHT")
         } catch (e: Throwable) {
             XLog.w("切浅色主题失败（保留宿主深色主题）", e)
         }

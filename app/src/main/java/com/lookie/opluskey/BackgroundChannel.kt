@@ -35,7 +35,7 @@ internal object BackgroundChannel {
                     .putExtra(ShizukuShellService.EXTRA_TITLE, R.string.app_name)
                     .putExtra(ShizukuShellService.EXTRA_TEXT, R.string.keep_text),
             )
-            XLog.w("后台通道：已请它常驻（宿主之后可以直接 bind）")
+            XLog.i("后台通道：已请它常驻（宿主之后可以直接 bind）")
             true
         } catch (e: Throwable) {
             XLog.w("后台通道：起不来（${e.javaClass.simpleName}: ${e.message}）")

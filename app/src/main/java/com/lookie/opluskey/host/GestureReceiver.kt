@@ -357,7 +357,7 @@ internal object GestureReceiver {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
             )
-            XLog.w("模块入口：已把侧键设置页拉到前台")
+            XLog.i("模块入口：已把侧键设置页拉到前台")
             true
         }.getOrElse {
             XLog.w("模块入口：打开侧键设置页失败（${it.javaClass.simpleName}: ${it.message}）")
@@ -378,7 +378,7 @@ internal object GestureReceiver {
                     android.content.ComponentName(ctx.packageName, KEY_SERVICE),
                 ),
             )
-            XLog.w("已启动宿主的 $KEY_SERVICE（防进程冻结，见 keepProcessAwake 注释）")
+            XLog.i("已启动宿主的 $KEY_SERVICE（防进程冻结，见 keepProcessAwake 注释）")
         } catch (e: Throwable) {
             // 兜底在 `handle` 的过期丢弃：冻结顶多让动作晚执行/被丢，不会集体炸出
             XLog.w("启动宿主服务失败（进程可能仍会被冻结）：${e.message}")
@@ -445,7 +445,7 @@ internal object GestureReceiver {
                     }, { CommandLibrary.clickThenLongIsSerial(config, it) }, { CommandLibrary.memberChainIsSerial(it) }),
                 )
             ) {
-                XLog.w("已广播配置给注入侧（用户已解锁=${isUserUnlocked(ctx)}）")
+                XLog.i("已广播配置给注入侧（用户已解锁=${isUserUnlocked(ctx)}）")
             }
         }
     }
@@ -652,7 +652,7 @@ internal object PageRelaunch {
                         ComponentName(HostApp.PACKAGE, Framework.HOST_SETTINGS_ACTIVITY),
                     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
-            XLog.w("页面重启：已请求拉起设置页（${Framework.HOST_SETTINGS_ACTIVITY}）")
+            XLog.i("页面重启：已请求拉起设置页（${Framework.HOST_SETTINGS_ACTIVITY}）")
             true
         } catch (e: Throwable) {
             XLog.w("页面重启：拉起设置页失败（${e.javaClass.simpleName}: ${e.message}）")

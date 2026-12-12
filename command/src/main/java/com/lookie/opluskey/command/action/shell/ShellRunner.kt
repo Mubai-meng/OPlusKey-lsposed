@@ -788,8 +788,8 @@ internal object ProcessAction {
             onFailure(CommandFailure.UNKNOWN)
             return
         }
-        //  判据级：这条是「请求有没有发出去」的凭证（成败在注入侧），用 w。
-        XLog.w("proc：$token 已转给 system_server（$pkg，成败看注入侧的「结束应用」那几行）")
+        //  正常进展：这条只说「请求发出去了」，成败由注入侧那几行回答。
+        XLog.i("proc：$token 已转给 system_server（$pkg，成败看注入侧的「结束应用」那几行）")
     }
 
     /**

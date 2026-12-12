@@ -6,11 +6,27 @@ import com.lookie.opluskey.core.VERBOSE_LOG
 import io.github.libxposed.api.XposedModule
 
 /**
- * 日志统一出口。级别约定：
- *  - 判据级行（装没装上、手势判定、配置到没到）一律用 [w] —— [d] 在 release 里被
- *    `VERBOSE_LOG=false` **编译期消除（不分进程）**，debug 包里 `(system)` 侧的 `d`
- *    又会被 LSPosed 进程级日志级别整档丢掉（见 `docs/device/lsposed.md` 十五）。
- *  - debug + 宿主进程里 [d] 才真正可读；高频路径（如「非侧键放行」）留在 [d]，避免刷屏。
+ * 日志统一出口。
+ *
+ * ## 五档各管一件事
+ *
+ * | 档 | 语义 | 什么时候用 |
+ * | --- | --- | --- |
+ * | [e] | 这件事没做成，且**没有兜底** | 签名闸拒装、接管点一个都没装上、动作执行失败 |
+ * | [w] | 降级、跳过、拿不到，但**已经兜住** | 候选落空、配置读不到走默认、某条通道不通 |
+ * | [i] | 正常进展 | 装上了、注册完成、请求已发出、动作已执行 |
+ * | [d] | 只对开发有用 | 反射候选逐个试、每帧几何、逐行 shell 输出 |
+ *
+ * ## 两条硬约束（决定了档位不能随便挑）
+ *
+ * 1. **`(system)` 侧 `i` 与 `d` 都进不了 LSPosed 日志页** —— 实测见 `docs/device/lsposed.md`
+ *    十五：同一份 debug 包，`XLog.i` 在 `com.oplus.gesture*` 侧正常落盘，在 `(system)` 侧被
+ *    进程级日志级别整档挡掉；那里只有 `w` 会留下。所以**跑在 system_server 里的判据行只能写
+ *    [w]**，降到 [i] 等于把它删掉。判据是「这段代码会不会在注入目标进程里执行」。
+ * 2. **[d] 在 release 里被 `VERBOSE_LOG=false` 编译期消除（不分进程）**，因此凡是
+ *    「用户报毛病时要靠它判案」的行都不能挂在 [d] 上。[i] 常驻，不受这个开关影响。
+ *
+ * 一句话：**判据留在 [w]，正常进展写 [i]，只有开发和噪音走 [d]**。
  */
 object XLog {
     /** LSPosed 日志页里按这个 TAG 过滤。 */
@@ -48,11 +64,36 @@ object XLog {
         if (VERBOSE_LOG) write(Log.DEBUG, msg(), null)
     }
 
+    /**
+     * 正常进展 —— 「这件事按预期发生了」。
+     *
+     *  常驻（不像 [d] 那样受 `VERBOSE_LOG` 门控）：这类行回答的是「走到哪一步了」，
+     *  用户报问题时缺了它只能靠猜。宿主 / 界面 / 命令三侧都读得到。
+     *
+     *  **不许在 system_server 里用**：那一侧的 `i` 进不了日志页（见类注释第 1 条），
+     *  写在 `inject/` 里的判据行要留在 [w]。
+     */
+    fun i(
+        msg: String,
+        tr: Throwable? = null,
+    ) = write(Log.INFO, msg, tr)
+
+    /**
+     * 降级 / 跳过 / 拿不到 —— 事情没按最顺的路走，但**已经被兜住**，用户侧后果有限。
+     *
+     *  这一档同时是「判据级」：`(system)` 侧只留 `w` 及以上，所以注入侧判「这次按键是不是
+     *  侧键、判成什么手势、接管点装没装上」只能写在这里。
+     */
     fun w(
         msg: String,
         tr: Throwable? = null,
     ) = write(Log.WARN, msg, tr)
 
+    /**
+     * 失败且**没有兜底** —— 功能已经不可用，用户会直接看到「按了没反应」。
+     *
+     *  别再拿它当「带异常的日志」用：异常但已兜住的（候选全落空、某条通道不通）是 [w]。
+     */
     fun e(
         msg: String,
         tr: Throwable? = null,
@@ -181,6 +222,8 @@ object XLog {
     /**
      * 日志的实际出口 —— 判据级日志**必须**走 [w]（或直接带 priority 走这里），`d` 在 release 里
      * 会被编译期消除、在 LSPosed 日志页里也整档看不到（AGENTS.md 二、1.2）。
+     *
+     *  `priority` 逐字透传给 `Log` / 框架日志，所以 `(system)` 侧的过滤行为与 `Log` 一致。
      */
     fun write(
         priority: Int,

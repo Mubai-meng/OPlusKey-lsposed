@@ -78,7 +78,7 @@ internal object BackInterception {
                 "宿主有返回回调=$optIn，此刻挂着=${backCallbackActivity === activity}",
         )
         if (!legacyBackHooked && hostKey !in hostBackHooked && !optIn) {
-            XLog.w("返回拦截一条都没装上 —— 子页返回请用顶栏那个返回箭头")
+            XLog.e("返回拦截一条都没装上 —— 子页返回请用顶栏那个返回箭头")
         }
     }
 

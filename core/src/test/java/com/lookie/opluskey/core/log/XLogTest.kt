@@ -91,4 +91,22 @@ class XLogTest {
         assertTrue(lines[0].contains("同内容共 2 次"))
         assertEquals(false, lines[1].contains("同内容共"))
     }
+
+    @Test
+    fun `info 级常驻不受 VERBOSE_LOG 门控`() {
+        //  `d` 在 release 里被编译期消除，`i` 不能跟着一起没：它回答的是「走到哪一步了」。
+        //  缓冲行首就是级别字母，所以这一条同时钉住了「导出日志里看得见 i」。
+        XLog.i("手势接收器挂上了")
+        val lines = XLog.lines()
+        assertEquals(1, lines.size)
+        assertTrue("行首应该是 I：" + lines[0], lines[0].startsWith("I "))
+    }
+
+    @Test
+    fun `info 与 warn 各算一档不互相合并`() {
+        XLog.w("同一句")
+        XLog.i("同一句")
+        XLog.w("同一句")
+        assertEquals("三档各成一条，w 与 i 不合并", 3, XLog.lines().size)
+    }
 }

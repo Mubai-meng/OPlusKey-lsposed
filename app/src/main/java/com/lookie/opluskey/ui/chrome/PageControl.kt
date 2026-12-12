@@ -145,7 +145,7 @@ private fun SettingsPage.finishRestart(
         hint(I18n.get(Strings.TOAST_SERVICE_RESTART_FAILED))
         return
     }
-    XLog.w("重启：已请宿主主进程稍后拉起页面（等回执，最多 ${ACK_WAIT_MS}ms）")
+    XLog.i("重启：已请宿主主进程稍后拉起页面（等回执，最多 ${ACK_WAIT_MS}ms）")
     // 等不到回执 ⇒ 没人接这一轮：不杀自己，把「没成」说出来（以前这一档是静默自杀）。
     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
         if (acked.compareAndSet(false, true)) {

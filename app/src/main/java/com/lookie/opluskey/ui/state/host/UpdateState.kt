@@ -383,7 +383,7 @@ private fun debugMockRelease(context: Context): ReleaseInfo? {
             ?.takeIf { it.isNotBlank() }
             ?: return null
     return parseLatestRelease(raw)?.also {
-        XLog.w("检查更新：命中 debug mock（$MOCK_UPDATE_KEY → ${it.version}）")
+        XLog.i("检查更新：命中 debug mock（$MOCK_UPDATE_KEY → ${it.version}）")
     }
 }
 

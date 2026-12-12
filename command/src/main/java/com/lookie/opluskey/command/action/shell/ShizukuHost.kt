@@ -206,7 +206,7 @@ object ShizukuHost {
                     .putExtra(ModuleWire.EXTRA_WAKE_ONLY, true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
-            XLog.w("Shizuku：已请模块跳板拉起新进程")
+            XLog.i("Shizuku：已请模块跳板拉起新进程")
             true
         } catch (e: Throwable) {
             XLog.w("Shizuku：拉起模块跳板失败（${e.javaClass.simpleName}: ${e.message}）", e)

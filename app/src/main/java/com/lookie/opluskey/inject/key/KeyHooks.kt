@@ -123,7 +123,7 @@ internal object KeyHooks {
             }
         val total = layers.sumOf { it.points.size }
         if (layers.isEmpty()) {
-            XLog.w(
+            XLog.e(
                 "没找到任何侧键接管点 —— 本机 ROM 可能不是 ColorOS，或侧键实现改了名。" +
                     "模块不生效，但不影响系统",
             )
@@ -131,7 +131,7 @@ internal object KeyHooks {
             //  换 ROM 只有侧键方法改名、输入层方法还在时，这里一 return 就连组合拦截也一起不装了，
             //  而日志只会说「侧键没找到」，看起来像整条链路都没救。
             XLog.guard("挂组合键接管点（侧键落空之后）") { installChordHooks(module, loader) }
-            XLog.w("侧键 Hook 0/0 个接管点 —— 侧键完全不被接管（组合键那条见上一行）")
+            XLog.e("侧键 Hook 0/0 个接管点 —— 侧键完全不被接管（组合键那条见上一行）")
             //  **仍然算装过**：广播入口与组合键 Hook 已经挂上了，再进来一次会各挂第二份
             //  （同一条广播处理两遍）。`KeyWatch` 那一条不装 —— 它收集自定义按键是为了喂判定，
             //  而这里连一个接管点都没有，收集了也没有东西去认那些键。
@@ -275,7 +275,7 @@ internal object KeyHooks {
         if (points.isEmpty()) {
             // 广播入口没挂上 ⇒ 主开关与状态栏指令两条通道整体失效（侧键照旧被吞但无动作），
             // 必须 W 级且把后果写清楚，别只写一个数字。
-            XLog.w(
+            XLog.e(
                 "广播入口 Hook 一个都没装上（AMS 上没有 broadcastIntent*）—— " +
                     "「主开关」「状态栏指令」「小窗指令」三条通道整体失效：侧键被吞但没有任何动作",
             )
@@ -585,7 +585,7 @@ internal object KeyHooks {
         usedLabel: String?,
     ) {
         if (ok == 0) {
-            XLog.w("侧键 Hook 一个都没装上：0/$total 个候选（每一档都试过了）—— 侧键完全不被接管")
+            XLog.e("侧键 Hook 一个都没装上：0/$total 个候选（每一档都试过了）—— 侧键完全不被接管")
             return
         }
         val rest = total - ok

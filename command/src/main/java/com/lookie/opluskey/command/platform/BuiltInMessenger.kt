@@ -92,7 +92,7 @@ internal object BuiltInMessenger {
         }
         // 「受理」与「连上」是两件事，中间可能隔到 TIMEOUT_MS —— 这一段空白期也要留一行，
         //  否则真机上只看得到 3 秒后的超时，看不出请求到底发出去没有。
-        XLog.w("$tag：已请求绑定 $short，等它连接（上限 ${TIMEOUT_MS}ms）")
+        XLog.i("$tag：已请求绑定 $short，等它连接（上限 ${TIMEOUT_MS}ms）")
         // 服务一直连不上就自己收尾，别把连接挂着。
         //  注意：还要**说出来**：只 `unbindService` 的话既不记日志也不报失败 ——
         //  用户看到的是「按下去什么都没发生」，而日志里一个字都没有。

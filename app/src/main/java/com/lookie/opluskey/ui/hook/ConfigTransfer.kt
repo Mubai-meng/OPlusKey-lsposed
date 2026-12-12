@@ -677,7 +677,7 @@ internal object ConfigTransfer {
                         XLog.w("${kind.what}：写入失败：${e.message}")
                         false
                     }
-                if (written) XLog.w("${kind.what}：已写入（${text.length} 字符）")
+                if (written) XLog.i("${kind.what}：已写入（${text.length} 字符）")
                 mainHandler.post {
                     try {
                         HostSession.page?.hint(

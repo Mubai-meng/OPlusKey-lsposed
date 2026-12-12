@@ -140,7 +140,7 @@ internal object SideKeyGestureHooks {
         if (n > 0) {
             XLog.w("侧键手势劫持 Hook 安装完成：$n 个接管点（宿主主进程）")
         } else {
-            XLog.w("侧键手势接管点一个都没找到 —— 宿主改了服务名？本机退化为「不劫持手势」")
+            XLog.e("侧键手势接管点一个都没找到 —— 宿主改了服务名？本机退化为「不劫持手势」")
         }
     }
 

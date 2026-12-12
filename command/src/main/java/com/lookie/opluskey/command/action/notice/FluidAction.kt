@@ -200,7 +200,7 @@ object FluidAction {
             //  判据级：胶囊到底弹没弹，下一步看宿主自己那行
             //  `ActionKeyFluidCloudManager: showSendling onIntentResultCodeCallBack--:… i:…`
             //  （那是卡服务的回执码，`i` 非 0 就是被拒）。
-            XLog.w("已请宿主弹流体云：$text（图标=${logo.ifEmpty { "无" }}）")
+            XLog.i("已请宿主弹流体云：$text（图标=${logo.ifEmpty { "无" }}）")
         } catch (e: Throwable) {
             //  执行在宿主进程里：抛出去就是宿主崩（`runAction` 有兜底，但这一行要自己说清断在哪）
             XLog.w("弹流体云失败：${e.javaClass.simpleName}: ${e.message}", e)
