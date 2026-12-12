@@ -75,7 +75,7 @@ internal object SystemContext {
         if (direct != null) {
             val (source, ctx) = direct
             cached = ctx
-            XLog.w("拿到 system_server 下的可用 Context（来源：$source）")
+            XLog.i("拿到 system_server 下的可用 Context（来源：$source）")
             return ctx
         }
 

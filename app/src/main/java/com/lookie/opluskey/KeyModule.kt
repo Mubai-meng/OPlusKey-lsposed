@@ -38,7 +38,9 @@ class KeyModule : XposedModule() {
                     else -> "无关进程（不做任何事）"
                 }
             XLog.w("模块已加载：process=${module.processName} → $role")
-            XLog.w(
+            //  环境快照：每个进程各一行，正常进程就是对的 —— 用 `i`。
+            //  `w` 留给下面两个真正需要看的分支：未适配、档位不在表里。
+            XLog.i(
                 "本机机型：${DeviceSupport.describe(
                     DeviceSupport.currentModel,
                 )}；系统：${DeviceSupport.systemOf(DeviceSupport.currentAndroid, DeviceSupport.currentRomSeries)}" +
@@ -51,7 +53,9 @@ class KeyModule : XposedModule() {
             }
             // 档位 —— 与上面那行**分开报**：清单管「这一组验过没有」，档位表管「注入之后那些落点
             //  认不认得」。真机报「按了没反应」时，这几句一起看就知道断在哪一环。
-            XLog.w(
+            //  这一行随每台机器、每版 ROM 而变，不是每次都对得上的判据；它只在「断在哪一环」
+            //  真要看时才有价值，所以也归 `i`。
+            XLog.i(
                 "适配档位：内置命令=${RomProfile.describeCurrent()}；" +
                     "小窗几何=${MiniWindowGeometry.describeCurrent()}",
             )
@@ -64,7 +68,7 @@ class KeyModule : XposedModule() {
      * `docs/device/` 的「回调能力表」。
      */
     override fun onSystemServerStarting(param: XposedModuleInterface.SystemServerStartingParam) {
-        XLog.w("system_server 启动，开始安装按键 Hook")
+        XLog.i("system_server 启动，开始安装按键 Hook")
 
         // 最后一道保险：任何 Throwable（含 Error 系）都不能漏出去 —— 漏出去就是开机循环。
         XLog.guard("安装按键 Hook") {
@@ -82,7 +86,7 @@ class KeyModule : XposedModule() {
             HostApp.PAGE_PROCESS -> {
                 // 界面层**无论什么机型都装**：清单外的机器也照常进来改配置（页面不再整页禁用，
                 //  只会在「更多选项」里提示这一组没验过）。
-                XLog.w("侧键设置页进程启动，开始安装换页 Hook")
+                XLog.i("侧键设置页进程启动，开始安装换页 Hook")
 
                 // 设置页进程崩了只死一个页面，但同样不把异常抛回宿主，最坏是页面回到系统原版。
                 XLog.guard("安装设置页 Hook") {
@@ -98,7 +102,7 @@ class KeyModule : XposedModule() {
                 XLog.guard("签名闸") { rejected = sealRejected(param.classLoader) }
                 if (rejected) return
                 // 宿主主进程：框架判好的侧键手势派发到这里，执行也放这一侧（配置同 uid 直接读得到）。
-                XLog.w("侧键宿主主进程启动，开始安装手势劫持 Hook")
+                XLog.i("侧键宿主主进程启动，开始安装手势劫持 Hook")
                 XLog.guard("安装手势劫持 Hook") {
                     SideKeyGestureHooks.install(this, param.classLoader)
                 }

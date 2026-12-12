@@ -138,7 +138,8 @@ internal object SideKeyGestureHooks {
 
         installed = n > 0
         if (n > 0) {
-            XLog.w("侧键手势劫持 Hook 安装完成：$n 个接管点（宿主主进程）")
+            //  正常情况就是全中，降 `i`；一个都没挂上才是需要看的那个（下面那支 `e`）。
+            XLog.i("侧键手势劫持 Hook 安装完成：$n 个接管点（宿主主进程）")
         } else {
             XLog.e("侧键手势接管点一个都没找到 —— 宿主改了服务名？本机退化为「不劫持手势」")
         }
@@ -315,11 +316,10 @@ internal object SideKeyGestureHooks {
                 return 0
             }
         return if (module.hookGuarded(m) {
-                //  判据级：这一行是「模块页为什么不再自己弹出来」的唯一凭据，只能用 w；
-                //  而这条正文每次唤醒都会走（每个手势一条），只报第一次，之后压回 d 免刷屏。
+                //  只需报一次：这条正文每次唤醒都会走（每个手势一条），只报第一次，之后压回 d 免刷屏。
                 if (!startSwallowedLogged) {
                     startSwallowedLogged = true
-                    XLog.w("宿主服务 $ON_START_COMMAND：启动它只为唤醒 / 保活，不再顺带把设置页带到前台")
+                    XLog.i("宿主服务 $ON_START_COMMAND：启动它只为唤醒 / 保活，不再顺带把设置页带到前台")
                 } else {
                     XLog.d("宿主服务 $ON_START_COMMAND：正文已掐掉（这一下只为唤醒 / 保活）")
                 }
@@ -461,7 +461,9 @@ internal object SideKeyGestureHooks {
                 }
 
                 else -> {
-                    XLog.w(
+                    //  纯诊断项（读不到不影响任何功能）—— 成功路径用 `i`：常驻可见，
+                    //  但不再占 `w` 那一档。`w` 留给「读失败 / 为空」这两个真正需要看的分支。
+                    XLog.i(
                         "系统侧键配置共 ${rows.size} 个场景：${
                             rows.joinToString(", ") { it.sceneName }
                         }",

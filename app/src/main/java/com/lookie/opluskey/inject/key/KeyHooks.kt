@@ -99,12 +99,17 @@ internal object KeyHooks {
 
         systemLoader = loader
 
-        XLog.w("主开关：等宿主上报（上报前按「接管」处理，见 ConfigChannel 类注释）")
+        XLog.i("主开关：等宿主上报（上报前按「接管」处理，见 ConfigChannel 类注释）")
 
-        // 三张表（适配清单 / 接管点候选 / 落点表）的对账 —— 判据级，装没装对不上时先看这一行。
-        //  加一版 ROM 要往三处各加一行，漏一处不会编译报错，表现为三种都不好查的故障（见那边的说明）。
+        // 三张表（适配清单 / 接管点候选 / 落点表）的对账 —— 加一版 ROM 要往三处各加一行，
+        //  漏一处不会编译报错，表现为三种都不好查的故障（见那边的说明）。
+        //  一致时降 `i`（那是常态、且上面「适配档位」已经报过本机那一档）；
+        //  真正要看的是**不一致**那一行。
         //  包一层 guard：它跑在安装路径上，任何一环出错都只能记日志，绝不许连带把安装整条打断（五、1）。
-        XLog.guard("ROM 档位对账") { XLog.w(Framework.describeTables()) }
+        XLog.guard("ROM 档位对账") {
+            val tables = Framework.describeTables()
+            if (tables.contains("三张表一致")) XLog.i(tables) else XLog.w(tables)
+        }
 
         XLog.guard("挂广播入口") { installBroadcastHook(module, loader) }
 
@@ -199,7 +204,7 @@ internal object KeyHooks {
                     }
                 if (handle != null) {
                     ok++
-                    XLog.w(
+                    XLog.d(
                         "已 Hook 侧键接管点：$point" +
                             "（kind=${point.kind}，参数 ${point.method.parameterTypes.size} 个，" +
                             //  返回类型一并记：接管分支返回的是 `null`（见 [onIntercept]），
@@ -253,10 +258,15 @@ internal object KeyHooks {
         for (p in points) {
             if (module.hookGuarded(p.method) { chain -> ChordGuard.handle(chain) } != null) {
                 ok++
-                XLog.w("已 Hook 组合键接管点：$p（参数 ${p.method.parameterTypes.size} 个）")
+                XLog.d("已 Hook 组合键接管点：$p（参数 ${p.method.parameterTypes.size} 个）")
             }
         }
-        XLog.w("组合键 Hook 安装完成：$ok/${points.size} 个接管点")
+        //  全中时这一行没有信息量（正常就是 N/N），降 `i`；没装全才是要看的那个数。
+        if (ok == points.size) {
+            XLog.i("组合键 Hook 安装完成：$ok/${points.size} 个接管点")
+        } else {
+            XLog.w("组合键 Hook 只装上 $ok/${points.size} 个接管点（其余装失败）")
+        }
         return ok
     }
 
@@ -294,7 +304,7 @@ internal object KeyHooks {
         if (n < points.size) {
             XLog.w("广播入口 Hook 只装上 $n/${points.size} 个（其余装失败，对应通道会缺一条）")
         } else {
-            XLog.w("广播入口 Hook：$n 个（AMS）")
+            XLog.d("广播入口 Hook：$n 个（AMS）")
         }
         return n
     }
@@ -789,7 +799,8 @@ internal object BroadcastSender {
             if (cached != null && cached.value != uid) {
                 XLog.w("宿主 uid 变了（${cached.value} → $uid）—— 换过包，按新 uid 认")
             } else if (cached == null) {
-                XLog.w("宿主 uid = $uid（广播来源校验用）")
+                //  首次解析成功：正常结果，降 `i`；变了才是 W（上一支）。
+                XLog.i("宿主 uid = $uid（广播来源校验用）")
             }
             hostUidCache = TimedCache(uid, now)
         }
@@ -840,7 +851,7 @@ internal object KeyObserverHooks {
         for (method in points) {
             if (module.hookGuarded(method) { chain -> handle(chain) } != null) {
                 hooked++
-                XLog.w("已 Hook 按键观察者派发：${method.declaringClass.name}#${method.name}")
+                XLog.d("已 Hook 按键观察者派发：${method.declaringClass.name}#${method.name}")
             }
         }
         if (hooked == 0) {

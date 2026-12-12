@@ -245,7 +245,7 @@ internal object Framework {
         for (suffix in hooks.hostHandlerSuffixes) {
             val cls = Reflect.findClass(loader, "$serviceClass\$$suffix")
             if (cls != null) {
-                XLog.w("宿主内部 Handler 命中：$serviceClass\$$suffix")
+                XLog.d("宿主内部 Handler 命中：$serviceClass\$$suffix")
                 return cls
             }
         }
@@ -258,7 +258,7 @@ internal object Framework {
         }
         val byField = handlerFieldTypeOf(svc)
         if (byField != null) {
-            XLog.w("宿主 Handler 命中（服务字段声明类型）：${byField.name} ← $serviceClass")
+            XLog.d("宿主 Handler 命中（服务字段声明类型）：${byField.name} ← $serviceClass")
             return byField
         }
         XLog.w(
@@ -435,7 +435,7 @@ internal object Framework {
     fun findChordPoints(loader: ClassLoader): List<ChordPoint> {
         for (name in hooks.chordCandidates) {
             val cls = Reflect.findClass(loader, name) ?: continue
-            XLog.w("找到输入层组合键类：$name")
+            XLog.d("找到输入层组合键类：$name")
             val scanned = Reflect.methodsOfOrNull(cls)
             if (scanned == null) {
                 XLog.w("${cls.name} 的方法表这趟没读出来 ⇒ 本候选跳过（不是「没有这个方法」）")
@@ -510,7 +510,7 @@ internal object Framework {
     ): Boolean {
         for (name in layer.candidates(hooks)) {
             val cls = Reflect.findClass(loader, name) ?: continue
-            XLog.w("找到 ${layer.label}：$name")
+            XLog.d("找到 ${layer.label}：$name")
             collect(out, cls, layer.entries(hooks), layer.kind)
             if (out.isNotEmpty()) return true
         }

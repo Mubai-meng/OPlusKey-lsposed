@@ -112,7 +112,7 @@ internal object SceneWatch {
                     config.allKeys.filter { id ->
                         config.isLive(id) && config.key(id).scenes.any { it.enabled && it.handBack }
                     }
-                XLog.w("场景状态机：配置更新 —— 跟踪 ${planKeys.size} 颗键")
+                XLog.i("场景状态机：配置更新 —— 跟踪 ${planKeys.size} 颗键")
             }
             //  指纹只在配置变化或显式刷新（配置广播）时重算：它要读命令库，不能塞进每秒那一拍
             planTag = tagOf(config)
@@ -267,7 +267,8 @@ internal object SceneWatch {
                     .putExtra(ModuleWire.EXTRA_SCENE_KEYS, sorted.joinToString("\n")),
             )
         if (ok) {
-            XLog.w(
+            //  只在交还位真变了时走到这里，且这一行是同步结果、不是告警。
+            XLog.i(
                 "场景状态机：交还位 ${sorted.size} 颗" +
                     if (sorted.isEmpty()) "（空）" else "：${sorted.joinToString(",")}",
             )

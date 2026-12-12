@@ -248,7 +248,11 @@ object SystemActionButtonConfig {
                 XLog.w("读系统侧键配置：找不到「场景名」列（列=${names.joinToString(",")}）")
                 return null
             }
-            XLog.w("系统侧键配置的场景列：${names[sceneIdx]}")
+            //  正常那台机器上它恒为 `scene_name`，与上一行的列名清单重复 —— 只在与预期不符
+            //  （ROM 改名了）才值得单独一行。
+            if (names[sceneIdx] != "scene_name") {
+                XLog.w("系统侧键配置的场景列：${names[sceneIdx]}（不是 scene_name —— ROM 改了列名？）")
+            }
 
             val out = ArrayList<Row>()
             while (cursor.moveToNext()) {
@@ -267,7 +271,7 @@ object SystemActionButtonConfig {
                 //  场景名从刚读好的那一份里取，**不再单独调一次** getString(sceneIdx)。
                 out += Row(sceneName = row[names[sceneIdx]].orEmpty(), values = row)
             }
-            XLog.w("读系统侧键配置成功：${out.size} 行")
+            XLog.i("读系统侧键配置成功：${out.size} 行")
             out
         } catch (e: Throwable) {
             XLog.w("读系统侧键配置失败（降级为「不知道」）：$URI", e)

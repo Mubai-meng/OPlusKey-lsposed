@@ -298,7 +298,7 @@ internal object GestureReceiver {
                 Context.RECEIVER_NOT_EXPORTED,
             )
             receiver = r
-            XLog.w("手势接收器已注册（宿主进程）—— 侧键动作执行都在这里")
+            XLog.i("手势接收器已注册（宿主进程）—— 侧键动作执行都在这里")
         } catch (e: Throwable) {
             XLog.w("注册手势接收器失败", e)
         }
@@ -332,7 +332,7 @@ internal object GestureReceiver {
         runCatching {
             ctx.registerReceiver(o, IntentFilter(ModuleWire.ACTION_OPEN_SETTINGS), Context.RECEIVER_EXPORTED)
             opener = o
-            XLog.w("模块入口接收器已注册（可被模块自己的包唤醒）")
+            XLog.i("模块入口接收器已注册（可被模块自己的包唤醒）")
         }.onFailure { XLog.w("注册模块入口接收器失败", it) }
     }
 
@@ -455,16 +455,35 @@ internal object GestureReceiver {
      * 两条 action 互为兜底：`ACTION_USER_UNLOCKED` 是正主，`ACTION_BOOT_COMPLETED`
      * 防「解锁早于本进程启动、错过前一条」；都是受保护系统广播，`RECEIVER_NOT_EXPORTED` 照样收得到。
      *
+     * **两条都会到**：开机时 `USER_UNLOCKED` 与 `BOOT_COMPLETED` 相隔一秒先后投递，
+     * 都触发就是同一份配置广播两遍（注入侧两行「配置已更新」）。所以这里只在**仍处于未解锁**
+     * 时才重播 —— 先到的那一条把解锁状态翻转了，后到的那条到此就什么都不做。
+     * 用状态而不是「收到过没有」判：真值以 `isUserUnlocked` 为准，进程若在该翻转之前已解体，
+     * 下一条广播照样能把它叫起来。
+     *
      * 解锁时再广播一次配置 —— 「启动 / 解锁 / 写盘」三个时机之一（`AGENTS.md` 五之二、9）。
      */
     private fun registerUnlockListener(ctx: Context) {
         if (isUserUnlocked(ctx)) return
+        //  两条广播互为兜底、但**开机时两条都会到**（相隔一秒）。这一位保证只有先到的那条
+        //  真正重播：后到的那条看到它已经置上就不再做 —— 否则同一份配置广播两遍，
+        //  注入侧跟着两行「配置已更新」与「自定义键」，排查时看起来像配置变了两次。
+        var published = false
         val r =
             object : BroadcastReceiver() {
                 override fun onReceive(
                     context: Context?,
                     intent: Intent?,
                 ) {
+                    if (published) {
+                        XLog.w(
+                            "用户已解锁（action=${intent?.action}）—— " +
+                                "这一轮配置已广播过，不再重复",
+                        )
+                        runCatching { ctx.unregisterReceiver(this) }
+                        return
+                    }
+                    published = true
                     XLog.w("用户已解锁（action=${intent?.action}）—— 重读配置并广播给注入侧")
                     context?.let { publishConfigState(it) }
                 }
@@ -474,7 +493,7 @@ internal object GestureReceiver {
             filter.addAction(Intent.ACTION_USER_UNLOCKED)
             filter.addAction(Intent.ACTION_BOOT_COMPLETED)
             ctx.registerReceiver(r, filter, Context.RECEIVER_NOT_EXPORTED)
-            XLog.w("尚未解锁：已挂解锁监听，解锁后重读配置再广播一次（CE 存储在此之前读不了）")
+            XLog.i("尚未解锁：已挂解锁监听，解锁后重读配置再广播一次（CE 存储在此之前读不了）")
         } catch (e: Throwable) {
             // 最坏情况是「主开关停在开机时的默认值」—— 打开快捷键页面仍可手动同步
             XLog.w("注册解锁监听失败：${e.message}")
